@@ -37,6 +37,7 @@
     tap() { if (ac) note(520, ac.currentTime, .08, .05); },
     key() { if (ac) [76, 81, 84].forEach((n, i) => note(midi(n), ac.currentTime + i * .08, .5, .08)); },
     send() { if (ac) [69, 76].forEach((n, i) => note(midi(n), ac.currentTime + i * .06, .2, .07)); },
+    flash() { if (ac) { [1760, 1320, 880, 440].forEach((f, i) => note(f, ac.currentTime + i * .05, .5, .07, 'sine')); note(90, ac.currentTime, .35, .16, 'square'); } },
     buzz() { if (ac) [0, .16].forEach((d) => note(110, ac.currentTime + d, .11, .13, 'square')); }
   };
   document.addEventListener('pointerup', wake);
@@ -49,12 +50,46 @@
     el.classList.remove('gone');
     el.firstChild.style.transform = A.lean(p[2], who === 'yuan' ? -1 : 1);
     el.querySelectorAll('.pose').forEach((im) => im.classList.toggle('on', im.dataset.p === n));
+    if (eye[who].pose !== n) { // 換姿勢：等新圖出來，眼神再跟上
+      const i = A.EYES[who].list.indexOf(n), e = A.EYES[who];
+      Object.assign(eye[who], { pose: n, i, ready: performance.now() + 240, tmp: '', base: { away: 'side', shy: '', cross: p[0] === 'avert' ? 'side' : '', bagaway: 'side' }[n] || '' });
+      if (i >= 0) el.querySelectorAll('.eye').forEach((v) => v.setAttribute('viewBox', `${i * e.w} 0 ${e.w} ${e.h}`));
+      eyeDraw(who); setTimeout(() => eyeDraw(who), 250);
+    }
   }
-  function act(y, w, prop) {
+
+  /* ── 眼神：base 是現在的眼神，tmp 是眨眼、偷看這種一下下的 ── */
+  const eye = { yuan: { base: '', tmp: '' }, wolf: { base: '', tmp: '' } };
+  let watching = false; // 玩家正在觀察時，只眨眼，不亂看，才不會誤導
+  function eyeDraw(who) {
+    const s = eye[who], k = s.i >= 0 && performance.now() >= s.ready ? s.tmp || s.base : '';
+    document.querySelectorAll(`#${who} .eye`).forEach((v) => v.classList.toggle('on', v.dataset.e === k));
+    $(`#${who} .twinkle`).classList.toggle('on', s.i >= 0 && s.base === 'star');
+  }
+  function look(who, k) { eye[who].base = k || ''; eyeDraw(who); }
+  function flick(who, k, ms) { const s = eye[who], t = (s.t = {}); s.tmp = k; eyeDraw(who); setTimeout(() => { if (s.t === t) { s.tmp = ''; eyeDraw(who); } }, ms); }
+  function idle(who) {
+    setTimeout(() => {
+      if (!document.hidden && !eye[who].tmp) {
+        const nervous = who === 'wolf' && /nerv|shy|ear/.test(eye[who].pose || ''), r = Math.random();
+        if (!watching && !eye[who].base && r < (nervous ? .55 : .25)) flick(who, 'side', 650 + Math.random() * 600);
+        else { flick(who, 'blink', 130); if (r > .85) setTimeout(() => flick(who, 'blink', 120), 260); }
+      }
+      idle(who);
+    }, 1700 + Math.random() * 2300);
+  }
+  // 一句眼神的旁白：自己會過去，點一下可以跳過
+  async function glance(text, ms) {
+    panel.className = 'tap N'; panel.innerHTML = `<div class="talk N"><p class="txt gaze">${text}</p></div>`;
+    await Promise.race([sleep(ms), new Promise((r) => (onTap = r))]); onTap = null;
+  }
+  const any = (a) => a[Math.floor(Math.random() * a.length)];
+  function act(y, w, prop, e) {
     if (y === 'gone') $('#yuan').classList.add('gone');
     else if (y) { pose.y = y; draw('yuan', y); }
     if (w) { pose.w = w; draw('wolf', w); }
     if (prop === 'cake') $('#cake').style.display = '';
+    if (e) { if (e.y) look('yuan', e.y); if (e.w) look('wolf', e.w); }
   }
   const ava = (mood) => `<div class="ava">${A.face(mood)}</div>`;
 
@@ -67,8 +102,10 @@
   document.addEventListener('keydown', (e) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest('button,.spot')) { e.preventDefault(); if (typing) typing(); else if (onTap) { const f = onTap; onTap = null; f(); } }
   });
-  async function say(who, text, y, w, prop) {
-    act(y, w, prop);
+  let skip = false; // 忘情燈看過以後可以整段跳過
+  async function say(who, text, y, w, prop, e) {
+    if (skip) return;
+    act(y, w, prop, e);
     const mood = /歹勢|不太好|奇怪|自己|關掉/.test(text) ? 'oops' : /！/.test(text) ? 'shout' : 'cool';
     panel.className = 'tap ' + who;
     panel.innerHTML = `<div class="talk ${who}">${who === 'D' ? ava(mood) : ''}<div>${NAME[who] ? `<span class="who">${NAME[who]}</span>` : ''}<p class="txt"></p></div></div>`;
@@ -82,9 +119,10 @@
     while (live && i < text.length) { i++; put(); await sleep(/[，。？！…]/.test(text[i - 1]) ? 110 : 34); }
     typing = null;
     panel.insertAdjacentHTML('beforeend', '<span class="next">點一下繼續 ▾</span>');
-    await new Promise((r) => (onTap = r));
+    if (!skip) await new Promise((r) => (onTap = r));
   }
-  const line = (l) => say(l[0], l[1], l[2], l[3], l[4]);
+  const line = (l) => say(...l);
+  const lines = async (a) => { for (const l of Array.isArray(a[0]) ? a : [a]) await line(l); };
 
   /* ── 看訊號 ── */
   const LABEL = { face: '看她的表情', hands: '看她的手在做什麼', body: '看她靠近還是後退' };
@@ -116,7 +154,7 @@
     const at = { face: [yx + 46, 188], hands: [yx + h[0], h[1]], body: [yx + 48, h[1] > 270 ? 242 : 264] };
     // 第一題由 Duke 帶著做，只亮關鍵的那一個點
     $('#spots').innerHTML = (first ? [m.key] : Object.keys(at)).map((k) => spot(k, ...at[k])).join('');
-    let found = false;
+    let found = false; watching = true;
     while (seen.length < 2 && !found) {
       const left = 2 - seen.length;
       panel.className = '';
@@ -131,7 +169,7 @@
       seen.push(k); found = k === m.key; found ? sfx.key() : sfx.tap();
       const s = document.querySelector(`[data-spot=${k}]`); s.classList.add('done'); s.onclick = null; s.removeAttribute('tabindex');
     }
-    $('#spots').innerHTML = '';
+    $('#spots').innerHTML = ''; watching = false;
     if (seen.length) {
       panel.className = 'tap';
       panel.innerHTML = `<ul class="seen">${seen.map((k) => `<li><b>${SHORT[k]}：</b>${look[k]}</li>`).join('')}</ul>
@@ -179,14 +217,17 @@
     $('#dots').innerHTML = S.moments.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
     $('#dusk').setAttribute('opacity', [0, 0, .03, .07, .12, .18, .25, .36][i]);
     $('#cake').style.display = 'none'; hud();
+    look('yuan', ''); look('wolf', '');
+    const wiped = store.get('wipes', 0), tut = !wiped, dj = wiped && S.dejavu[Math.min(3, wiped)][i];
+    if (dj) for (const l of dj) await line([l[0], l[1].replace('{n}', wiped + 1), ...l.slice(2)]);
     for (const l of m.lines) await line(l);
-    if (i === 1) await say('D', '這次換你自己看！有三個地方，最多偷看兩個，找出她真正的心情。');
+    if (tut && i === 1) await say('D', '這次換你自己看！有三個地方，最多偷看兩個，找出她真正的心情。');
     if (m.isCold) act(m.cold.pose, ['down', 'cup', 'mid']);
-    if (i === 0) await say('D', '先不要急著出招！人的嘴巴會客氣，表情不會。來，先偷看她的表情！');
+    if (tut && i === 0) await say('D', '先不要急著出招！人的嘴巴會客氣，表情不會。來，先偷看她的表情！');
     if (st.c > -3) st.warned = false;
     else if (i >= 2 && !st.warned) { st.warned = true; sfx.buzz(); await say('D', '兄弟，她快要走了！再讓她不舒服，約會就結束了。先看清楚她的心情！'); }
-    const found = await observe(m, i === 0);
-    if (i === 0) await say('D', '看到沒？她真的想知道。那現在選一張提示，教灰狼怎麼回她。他太緊張，話會講得歪歪的，先叫他深呼吸也可以！');
+    const found = await observe(m, tut && i === 0);
+    if (tut && i === 0) await say('D', '看到沒？她真的想知道。那現在選一張提示，教灰狼怎麼回她。他太緊張，話會講得歪歪的，先叫他深呼吸也可以！');
     const r = await choose(m, found);
     let c = r.card, late = !c;
     if (late) c = m.silence !== undefined ? Object.assign({}, m.cards[m.silence], { t: '（你沒傳，他就安靜著）' }) : LATE;
@@ -199,11 +240,22 @@
     if (c.off) { st.off = true; await say('N', '灰狼聽完，慢慢伸手，把耳機拿了下來。', null, ['soft', 'off', 'mid']); }
     const said = c.say[shy ? 1 : 0], quiet = /^（/.test(said);
     const wp = c.off ? ['soft', 'rest', 'in'] : [shy ? 'nerv' : c.c > 0 ? 'soft' : 'calm', shy ? 'grip' : 'rest', c.c > 0 ? 'in' : 'mid'];
+    if (!quiet && !c.off && !late) { // 他先看她，再開口
+      act(null, wp);
+      if (shy) { flick('wolf', 'side', 500); setTimeout(() => flick('wolf', 'side', 450), 800); } else { flick('wolf', 'blink', 140); setTimeout(() => look('wolf', 'star'), 300); }
+      await glance(any(shy ? S.gaze.shy : S.gaze.wolf), 1500);
+    }
     await say(quiet ? 'N' : 'W', quiet ? said.slice(1, -1) : said, null, wp);
     st.c += gain; st.n = Math.max(-2, Math.min(4, st.n + c.n)); hud(gain);
+    // 她先用眼神反應，再說話（閉眼笑的姿勢，先睜著眼睛看他）
+    act(/happy|hold/.test(A.yuan(c.yp)) ? ['smile', 'cup', c.yp[2]] : c.yp);
+    flick('yuan', 'blink', 140);
+    setTimeout(() => { look('yuan', c.c >= 2 ? 'star' : c.c < 0 ? 'side' : ''); if (c.c === 1) flick('yuan', 'side', 420); if (c.c >= 2) look('wolf', 'star'); if (c.c < 0) flick('wolf', 'side', 900); }, fast ? 0 : 420);
+    await glance(any(c.c >= 2 ? S.gaze.up2 : c.c > 0 ? S.gaze.up1 : c.c < 0 ? S.gaze.down : S.gaze.zero), 1700);
+    if (c.c >= 2) setTimeout(() => { look('wolf', ''); flick('wolf', 'side', 1300); }, 1400); // 對看一下，他先害羞躲開
     await say('Y', c.y, c.yp);
-    if (c.after) await line(c.after);
-    if (i === 0) await say('D', '看桌上那一條！那是她的心情。越滿，她越開心。空了，她就會走！');
+    if (c.after) await lines(c.after);
+    if (tut && i === 0) await say('D', '看桌上那一條！那是她的心情。越滿，她越開心。空了，她就會走！');
     st.h += c.h; if (c.oil) st.oil++; if (found) st.found++;
     st.log.push({ i, title: m.title, sent: c.t, found, insight: (m.isCold ? m.cold : m).insight, d: gain, yh: c.yh, wh: c.wh });
     if (i >= 2 && gain < 0 && st.c <= -5) return false;
@@ -221,7 +273,7 @@
     panel.insertAdjacentHTML('beforeend', `<div class="opts">${q.opts.map((o, i) => `<button class="btn" data-i="${i}">${o.t}</button>`).join('')}</div>`);
     const o = await new Promise((r) => panel.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => r(q.opts[b.dataset.i]))));
     sfx.send(); panel.querySelector('.opts').remove(); panel.querySelector('.sub').textContent = '';
-    st.c = Math.max(-4, st.c + o.c); st.n = Math.max(-2, Math.min(4, st.n + o.n)); st.h += o.h; // 她不在場，不會因為這題離開
+    st.c = Math.max(-4, st.c + o.c); st.n = Math.max(-2, Math.min(4, st.n + o.n)); st.h += o.h; if (o === q.opts[2]) st.k++; // 她不在場，不會因為這題離開
     await bub(o.t, true); for (const t of o.r) await bub(t);
     panel.className = 'tap'; panel.insertAdjacentHTML('beforeend', '<span class="next">收起手機 ▾</span>');
     await new Promise((r) => (onTap = r));
@@ -233,7 +285,7 @@
     const k = left ? 'leave' : st.c >= 8 ? 'good' : 'polite', e = S.endings[k];
     st.end = k; $('#hud').hidden = true;
     for (const l of (k === 'good' && !st.named ? e.unnamed : e.lines)) await line(l);
-    await say('N', left ? '她先走了。這次約會，提早結束。' : '約會結束了。第一章，完成！');
+    await say('N', left ? '她先走了。這次約會，提早結束。' : '約會結束了。第一關，完成！');
     const got = store.get('ends', []); if (!got.includes(k)) got.push(k); store.set('ends', got);
     const by = st.log.slice().sort((a, b) => b.d - a.d);
     const pick = [...new Set([by[0], by[by.length - 1], st.log[st.log.length - 1], ...by])].slice(0, 3).sort((a, b) => a.i - b.i);
@@ -241,28 +293,65 @@
     const les = st.oil >= 3 ? 'oil' : st.h < 0 ? 'honest' : st.found < st.log.length / 2 ? 'look' : 'good';
     const worst = by[by.length - 1];
     const why = left ? `她的心情空了，所以在第 ${st.log.length} 題後先離開。最讓她不舒服的是「${worst.title}」那一題，你傳的提示是：${worst.sent}。`
-      : `${S.moments.length} 題都完成了，第一章到這裡結束。她最後的心情：${moodName()}。` + (k === 'good' ? '所以她先約了下次！' : '心情條全滿，她就會先約下次。');
+      : `${S.moments.length} 題都完成了，第一關到這裡結束。她最後的心情：${moodName()}。` + (k === 'good' ? '所以她先約了下次！' : '心情條全滿，她就會先約下次。');
     cover.className = 'on'; $('#app').inert = true;
-    cover.innerHTML = `<div class="report" data-native><p class="tag">${left ? '約會提早結束' : '第一章完成'}（${e.tag}）</p><h1>${e.name}</h1>
+    cover.innerHTML = `<div class="report" data-native><p class="tag">${left ? '約會提早結束' : '第一關完成'}（${e.tag}）</p><h1>${e.name}</h1>
       <div class="dq">${ava(k === 'good' ? 'shout' : 'oops')}<p>${e.duke}</p></div>
-      <h2>為什麼是這個結局？</h2><p class="why">${why}</p>
+      <h2>為什麼是這個結果？</h2><p class="why">${why}</p>
       <h2>他們沒說出口的話</h2><p class="sub">你看對了 ${st.found} 次訊號，一共 ${st.log.length} 次。</p>
       ${pick.map((m) => `<section class="mem"><h3>${m.title}</h3><p class="sub">你傳的提示：${m.sent}<br>${m.found ? '你看對了：' : '你漏看了：'}${m.insight}</p>
         <p class="voice y"><b>予安心裡想</b>${m.yh}</p><p class="voice w"><b>灰狼心裡想</b>${m.wh}</p></section>`).join('')}
-      <section class="mem"><h3>回家路上</h3><p class="voice w"><b>灰狼問自己：我喜歡她嗎？</b>${self}</p></section>
+      <section class="mem"><h3>回家路上</h3><p class="voice w"><b>灰狼問自己：我喜歡她嗎？</b>${self}</p><p class="voice w">對了，今天我最不緊張的時候，是傳訊息給 Duke。</p></section>
       <h2>今天學到的事</h2><p class="lesson">${S.lessons[les]}</p>
-      <h2>看過的結局</h2><div class="ends">${['good', 'polite', 'leave'].map((x) => `<span class="${got.includes(x) ? 'got' : ''}">${got.includes(x) ? S.endings[x].name : '？？？'}</span>`).join('')}</div>
-      <p class="sub" style="margin-bottom:14px">${e.next}（還沒做，敬請期待）</p>
-      <button class="btn go" id="again">再約會一次</button></div>`;
+      <h2>第一關，你看過的結果</h2><div class="ends">${['good', 'polite', 'leave'].map((x) => `<span class="${got.includes(x) ? 'got' : ''}">${got.includes(x) ? S.endings[x].name : '？？？'}</span>`).join('')}</div>
+      <h2>接下來呢？</h2><div class="pick"><button class="btn go" id="again">再玩一次<small>Duke 會用忘情燈，讓他們忘記今天</small></button>
+      <button class="btn" id="next">前往下一關<small>${e.next}</small></button><p class="why" id="soon" hidden>第二關還在製作中。這次的結果已經存好了，做好以後可以接著玩！</p></div></div>`;
+    store.set('lv1', { end: k, c: st.c, h: st.h, k: st.k, n: st.n, found: st.found, named: !!st.named, off: st.off });
+    $('#next').onclick = () => { $('#soon').hidden = false; $('#soon').scrollIntoView({ block: 'nearest' }); };
     await new Promise((r) => ($('#again').onclick = r));
+    return k;
+  }
+
+  /* ── 再玩一次：Duke 牌忘情燈 ── */
+  async function wipe(k) {
+    const n = store.get('wipes', 0) + 1, W = S.wipe, list = n === 1 ? W.first : n === 2 ? W.second : W.more;
+    const lamp = $('#lamp'), pose = (p) => lamp.querySelectorAll('.pose').forEach((im) => im.classList.toggle('on', im.dataset.p === p));
+    cover.className = ''; cover.innerHTML = ''; $('#app').inert = false; $('#cake').style.display = 'none'; $('#dusk').setAttribute('opacity', 0);
+    if (n > 1) { $('#skip').hidden = false; $('#skip').onclick = () => { skip = true; if (typing) typing(); if (onTap) { const f = onTap; onTap = null; f(); } }; }
+    if (k === 'good') act(['smile', 'bag', 'in'], ['soft', 'rest', 'mid']);
+    await line(W.back[k]);
+    st.off = false; // 耳機戴回去
+    act(['wide', 'rest', 'mid'], ['nerv', 'grip', 'mid']);
+    $('#spy').style.display = 'none'; lamp.classList.add('on');
+    for (const s of list) {
+      if (skip) break;
+      if (s.lamp) pose(s.lamp);
+      if (s.flash) await flash(pose);
+      else await line([s.l[0], s.l[1].replace('{n}', n + 1), ...s.l.slice(2)]);
+    }
+    if (skip) await flash(pose);
+    store.set('wipes', n); skip = false; $('#skip').hidden = true;
+    lamp.classList.remove('on'); pose(''); $('#spy').style.display = '';
+  }
+  async function flash(pose) {
+    pose('flash'); $('#lamp').classList.add('lit'); panel.className = ''; panel.innerHTML = '<div class="talk"><p class="boom">啪！</p></div>';
+    await sleep(420); sfx.flash();
+    const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+    await sleep(380); // 全白的時候，換成呆住的樣子
+    act(['calm', 'cup', 'mid'], ['calm', 'cup', 'mid']); $('#lamp').classList.remove('lit');
+    await sleep(700);
+    for (const w of ['yuan', 'wolf']) { flick(w, 'blink', 170); setTimeout(() => flick(w, 'blink', 170), 420); }
+    await sleep(700);
   }
 
   function title() {
+    const old = store.get('lv1', null);
     cover.className = 'on'; $('#app').inert = true;
-    cover.innerHTML = `<div class="title"><header><h1>聽 Duke 的</h1><p>第一章：第一次約會</p></header>
+    cover.innerHTML = `<div class="title"><header><h1>聽 Duke 的</h1><p>第一關：第一次約會</p></header>
       <svg viewBox="-110 -112 220 250" preserveAspectRatio="xMidYMax meet"><g stroke="#ffd34d" stroke-width="7" opacity=".28">${Array.from({ length: 24 }, (_, i) => `<path d="M0,20 L0,-420" transform="rotate(${i * 15} 0 20)"/>`).join('')}</g>${A.big()}</svg>
-      <div class="box"><p>你是浪漫Duke，自稱情場公爵。今天要用耳機，教超內向的灰狼約會。</p><button class="btn go" id="start">開始約會</button></div></div>`;
-    return new Promise((r) => ($('#start').onclick = r));
+      <div class="box"><p>你是浪漫Duke，自稱情場公爵。今天要用耳機，教超內向的灰狼約會。</p>${old ? `<p class="sub">上次的結果：${S.endings[old.end].name}</p>` : ''}<button class="btn go" id="start">開始約會</button>${old ? '<button class="btn" id="intro">從頭看故事</button>' : ''}</div></div>`;
+    // 玩過的人直接開始約會，想看開場再看
+    return new Promise((r) => { $('#start').onclick = () => r(!old); if (old) $('#intro').onclick = () => r(true); });
   }
 
   function toggles() {
@@ -273,14 +362,14 @@
 
   async function main() {
     toggles();
-    let first = true;
+    let first = true; idle('yuan'); idle('wolf');
     for (;;) {
-      st = { c: 0, n: -1, h: 0, oil: 0, found: 0, off: false, log: [] }; pose = {}; window.__st = st;
+      st = { c: 0, n: -1, h: 0, oil: 0, k: 0, found: 0, off: false, log: [] }; pose = {}; window.__st = st;
       $('#dusk').setAttribute('opacity', 0); $('#cake').style.display = 'none'; $('#clock').textContent = '15:00'; $('#dots').innerHTML = ''; $('#hud').hidden = true;
       act(['calm', 'cup', 'mid'], ['nerv', 'grip', 'mid']);
-      if (first) await title();
+      let intro = false; if (first) intro = await title();
       cover.className = ''; $('#app').inert = false;
-      if (first) {
+      if (intro) {
         // 前五句是三年前的回憶
         act('gone'); $('#scene').classList.add('past');
         for (const [k, l] of S.intro.entries()) { if (k === 5) $('#scene').classList.remove('past'); await line(l); }
@@ -288,7 +377,7 @@
       first = false;
       let ok = true;
       for (let i = 0; ok && i < S.moments.length; i++) ok = await moment(S.moments[i], i);
-      await ending(!ok);
+      await wipe(await ending(!ok));
     }
   }
   main();
