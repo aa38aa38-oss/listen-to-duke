@@ -87,21 +87,41 @@
   const line = (l) => say(l[0], l[1], l[2], l[3], l[4]);
 
   /* ── 看訊號 ── */
-  const LABEL = { face: '偷看她的表情', hands: '偷看她的手', body: '偷看她的身體', wolf: '看看灰狼' };
-  const TAG = { face: '表情', hands: '手', body: '身體', wolf: '灰狼' };
-  const SHORT = { face: '她的表情', hands: '她的手', body: '她的身體', wolf: '灰狼' };
+  const LABEL = { face: '看她的表情', hands: '看她的手在做什麼', body: '看她靠近還是後退' };
+  const TAG = { face: '她的表情？', hands: '她的手在做什麼？', body: '靠近或後退？' };
+  const SHORT = { face: '她的表情', hands: '她的手', body: '她的姿勢' };
+  const spot = (k, x, y) => { // 文字放在不會蓋住臉、也不會互相重疊的位置
+    const w = TAG[k].length * 13 + 16, [tx, ty] = k === 'hands' ? [-18 - w / 2, 0] : [k === 'face' ? 6 : -1, k === 'face' ? 27 : 25];
+    return `<g class="spot" data-spot="${k}" role="button" tabindex="0" aria-label="${LABEL[k]}" transform="translate(${x} ${y})">${k === 'hands' ? `<rect x="${-18 - w}" y="-22" width="${w + 18}" height="44" fill="transparent"/>` : ''}<circle r="29" fill="transparent"/><circle class="ring" r="13"/><circle class="core" r="6"/><rect class="tag" x="${tx - w / 2}" y="${ty - 11}" width="${w}" height="22" rx="11"/><text class="tagt" x="${tx}" y="${ty + 4.5}">${TAG[k]}</text></g>`;
+  };
+
+  /* ── 桌上的狀態：灰狼緊不緊張、她的心情 ── */
+  // -5 她會離開（空），8 她會先約下次（滿）
+  const moodName = () => st.c <= -3 ? '想離開' : st.c < 0 ? '不太自在' : st.c < 3 ? '普通' : st.c < 8 ? '開心' : '很開心';
+  function hud(d) {
+    const el = $('#hud'), lv = Math.max(0, Math.min(1, (st.c + 5) / 13));
+    if (!el.firstChild) el.innerHTML = '<span class="hw"></span><span class="hy"><b>她的心情</b><i class="meter"><i></i></i><em></em><strong></strong></span>';
+    el.hidden = false;
+    el.querySelector('.hw').textContent = '灰狼：' + (st.n <= 0 ? '很緊張' : st.n < 2 ? '有點緊張' : '放鬆');
+    el.querySelector('.hw').classList.toggle('bad', st.n <= 0);
+    el.querySelector('.meter i').style.transform = `scaleX(${lv})`;
+    el.querySelector('.hy').className = 'hy' + (st.c <= -3 ? ' bad' : '');
+    el.querySelector('em').textContent = moodName();
+    const s = el.querySelector('strong');
+    s.textContent = d > 0 ? '▲' : d < 0 ? '▼' : ''; s.className = d > 0 ? 'up' : 'down'; s.setAttribute('aria-label', d > 0 ? '變好' : d < 0 ? '變差' : '');
+  }
   async function observe(m, first) {
     const src = m.isCold ? m.cold : m, look = src.look, seen = [];
     const yx = A.HEAD.yuan, h = A.HAND[A.yuan(pose.y)];
-    const at = { face: [yx + 46, 188], hands: [yx + h[0], h[1]], body: [yx + 48, 262], wolf: [A.HEAD.wolf - 48, 270] };
+    const at = { face: [yx + 46, 188], hands: [yx + h[0], h[1]], body: [yx + 48, h[1] > 270 ? 242 : 264] };
     // 第一題由 Duke 帶著做，只亮關鍵的那一個點
-    $('#spots').innerHTML = (first ? [m.key] : Object.keys(at)).map((k) => `<g class="spot" data-spot="${k}" role="button" tabindex="0" aria-label="${LABEL[k]}" transform="translate(${at[k]})"><circle r="29" fill="transparent"/><circle class="ring" r="13"/><circle class="core" r="6"/><rect class="tag" x="${-10 - TAG[k].length * 7}" y="16" width="${20 + TAG[k].length * 14}" height="21" rx="10.5"/><text class="tagt" y="31.5">${TAG[k]}</text></g>`).join('');
+    $('#spots').innerHTML = (first ? [m.key] : Object.keys(at)).map((k) => spot(k, ...at[k])).join('');
     let found = false;
     while (seen.length < 2 && !found) {
       const left = 2 - seen.length;
       panel.className = '';
       panel.innerHTML = `<h2>她心裡在想什麼？點一個地方偷看</h2>
-        ${seen.length ? `<ul class="seen">${seen.map((k) => `<li><b>${SHORT[k]}：</b>${look[k]}</li>`).join('')}</ul>` : `<p class="sub">${first ? '點畫面上的「表情」，看看她的臉。' : '有一個地方藏著她真正的心情。找到了，再決定怎麼教灰狼。'}</p>`}
+        ${seen.length ? `<ul class="seen">${seen.map((k) => `<li><b>${SHORT[k]}：</b>${look[k]}</li>`).join('')}</ul>` : `<p class="sub">${first ? '點畫面上的「她的表情？」，看看她的臉。' : '有一個地方看得出她真正的心情。找到了，再決定怎麼教灰狼。'}</p>`}
         ${first ? '' : `<p class="sub">還可以偷看 ${left} 次</p><div class="foot"><button class="btn" data-skip>不看了，直接傳提示</button></div>`}`;
       const k = await new Promise((r) => {
         if (!first) panel.querySelector('[data-skip]').onclick = () => r(null);
@@ -138,7 +158,7 @@
       panel.querySelector('.breath').onclick = (e) => {
         if (breathed) return; breathed = true; left -= fast ? .3 : 3; st.n = Math.max(1, st.n + 1);
         e.target.disabled = true; e.target.textContent = '他吸了一口氣，肩膀放鬆了';
-        act(null, ['calm', 'cup', 'mid']);
+        act(null, ['calm', 'cup', 'mid']); hud();
       };
       if (!limit) return;
       const tick = (now) => {
@@ -158,11 +178,13 @@
     $('#clock').textContent = m.time;
     $('#dots').innerHTML = S.moments.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
     $('#dusk').setAttribute('opacity', [0, 0, .03, .07, .12, .18, .25, .36][i]);
-    $('#cake').style.display = 'none';
+    $('#cake').style.display = 'none'; hud();
     for (const l of m.lines) await line(l);
-    if (i === 1) await say('D', '這次換你自己看！有四個地方，最多偷看兩個，找出她真正的心情。');
+    if (i === 1) await say('D', '這次換你自己看！有三個地方，最多偷看兩個，找出她真正的心情。');
     if (m.isCold) act(m.cold.pose, ['down', 'cup', 'mid']);
     if (i === 0) await say('D', '先不要急著出招！人的嘴巴會客氣，表情不會。來，先偷看她的表情！');
+    if (st.c > -3) st.warned = false;
+    else if (i >= 2 && !st.warned) { st.warned = true; sfx.buzz(); await say('D', '兄弟，她快要走了！再讓她不舒服，約會就結束了。先看清楚她的心情！'); }
     const found = await observe(m, i === 0);
     if (i === 0) await say('D', '看到沒？她真的想知道。那現在選一張提示，教灰狼怎麼回她。他太緊張，話會講得歪歪的，先叫他深呼吸也可以！');
     const r = await choose(m, found);
@@ -178,11 +200,13 @@
     const said = c.say[shy ? 1 : 0], quiet = /^（/.test(said);
     const wp = c.off ? ['soft', 'rest', 'in'] : [shy ? 'nerv' : c.c > 0 ? 'soft' : 'calm', shy ? 'grip' : 'rest', c.c > 0 ? 'in' : 'mid'];
     await say(quiet ? 'N' : 'W', quiet ? said.slice(1, -1) : said, null, wp);
+    st.c += gain; st.n = Math.max(-2, Math.min(4, st.n + c.n)); hud(gain);
     await say('Y', c.y, c.yp);
     if (c.after) await line(c.after);
-    st.c += gain; st.n = Math.max(-2, Math.min(4, st.n + c.n)); st.h += c.h; if (c.oil) st.oil++; if (found) st.found++;
+    if (i === 0) await say('D', '看桌上那一條！那是她的心情。越滿，她越開心。空了，她就會走！');
+    st.h += c.h; if (c.oil) st.oil++; if (found) st.found++;
     st.log.push({ i, title: m.title, sent: c.t, found, insight: (m.isCold ? m.cold : m).insight, d: gain, yh: c.yh, wh: c.wh });
-    if (i >= 2 && st.c <= -5) return false;
+    if (i >= 2 && gain < 0 && st.c <= -5) return false;
     if (m.chat) await chat(m.chat);
     return true;
   }
@@ -190,14 +214,14 @@
   /* ── 灰狼的訊息 ── */
   async function chat(q) {
     await say('N', q.lead, 'gone', ['down', 'rest', 'mid']);
-    phone.hidden = false; phone.innerHTML = '<header>灰狼</header>'; sfx.buzz();
+    $('#hud').hidden = true; phone.hidden = false; phone.innerHTML = '<header>灰狼</header>'; sfx.buzz();
     panel.className = ''; panel.innerHTML = '<h2>灰狼傳訊息給你</h2><p class="sub">慢慢想，這題不限時。</p>';
     const bub = async (t, me) => { await sleep(me ? 100 : 650); phone.insertAdjacentHTML('beforeend', `<div class="bub${me ? ' me' : ''}">${t}</div>`); };
     for (const t of q.msgs) await bub(t);
     panel.insertAdjacentHTML('beforeend', `<div class="opts">${q.opts.map((o, i) => `<button class="btn" data-i="${i}">${o.t}</button>`).join('')}</div>`);
     const o = await new Promise((r) => panel.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => r(q.opts[b.dataset.i]))));
     sfx.send(); panel.querySelector('.opts').remove(); panel.querySelector('.sub').textContent = '';
-    st.c += o.c; st.n = Math.max(-2, Math.min(4, st.n + o.n)); st.h += o.h;
+    st.c = Math.max(-4, st.c + o.c); st.n = Math.max(-2, Math.min(4, st.n + o.n)); st.h += o.h; // 她不在場，不會因為這題離開
     await bub(o.t, true); for (const t of o.r) await bub(t);
     panel.className = 'tap'; panel.insertAdjacentHTML('beforeend', '<span class="next">收起手機 ▾</span>');
     await new Promise((r) => (onTap = r));
@@ -207,16 +231,21 @@
   /* ── 結尾：兩份心聲 ── */
   async function ending(left) {
     const k = left ? 'leave' : st.c >= 8 ? 'good' : 'polite', e = S.endings[k];
-    st.end = k;
+    st.end = k; $('#hud').hidden = true;
     for (const l of (k === 'good' && !st.named ? e.unnamed : e.lines)) await line(l);
+    await say('N', left ? '她先走了。這次約會，提早結束。' : '約會結束了。第一章，完成！');
     const got = store.get('ends', []); if (!got.includes(k)) got.push(k); store.set('ends', got);
     const by = st.log.slice().sort((a, b) => b.d - a.d);
     const pick = [...new Set([by[0], by[by.length - 1], st.log[st.log.length - 1], ...by])].slice(0, 3).sort((a, b) => a.i - b.i);
     const self = st.h >= 5 ? '我還不敢說這是喜歡。但是我想再見到她。這個，是真的。' : st.h >= 0 ? '我還是不確定。只是回家的路上，一直想到她笑的樣子。' : '今天說了好多話。可是想一想，好像沒有幾句是我自己的。';
     const les = st.oil >= 3 ? 'oil' : st.h < 0 ? 'honest' : st.found < st.log.length / 2 ? 'look' : 'good';
+    const worst = by[by.length - 1];
+    const why = left ? `她的心情空了，所以在第 ${st.log.length} 題後先離開。最讓她不舒服的是「${worst.title}」那一題，你傳的提示是：${worst.sent}。`
+      : `${S.moments.length} 題都完成了，第一章到這裡結束。她最後的心情：${moodName()}。` + (k === 'good' ? '所以她先約了下次！' : '心情條全滿，她就會先約下次。');
     cover.className = 'on'; $('#app').inert = true;
-    cover.innerHTML = `<div class="report" data-native><p class="tag">${e.tag}</p><h1>${e.name}</h1>
+    cover.innerHTML = `<div class="report" data-native><p class="tag">${left ? '約會提早結束' : '第一章完成'}（${e.tag}）</p><h1>${e.name}</h1>
       <div class="dq">${ava(k === 'good' ? 'shout' : 'oops')}<p>${e.duke}</p></div>
+      <h2>為什麼是這個結局？</h2><p class="why">${why}</p>
       <h2>他們沒說出口的話</h2><p class="sub">你看對了 ${st.found} 次訊號，一共 ${st.log.length} 次。</p>
       ${pick.map((m) => `<section class="mem"><h3>${m.title}</h3><p class="sub">你傳的提示：${m.sent}<br>${m.found ? '你看對了：' : '你漏看了：'}${m.insight}</p>
         <p class="voice y"><b>予安心裡想</b>${m.yh}</p><p class="voice w"><b>灰狼心裡想</b>${m.wh}</p></section>`).join('')}
@@ -247,7 +276,7 @@
     let first = true;
     for (;;) {
       st = { c: 0, n: -1, h: 0, oil: 0, found: 0, off: false, log: [] }; pose = {}; window.__st = st;
-      $('#dusk').setAttribute('opacity', 0); $('#cake').style.display = 'none'; $('#clock').textContent = '15:00'; $('#dots').innerHTML = '';
+      $('#dusk').setAttribute('opacity', 0); $('#cake').style.display = 'none'; $('#clock').textContent = '15:00'; $('#dots').innerHTML = ''; $('#hud').hidden = true;
       act(['calm', 'cup', 'mid'], ['nerv', 'grip', 'mid']);
       if (first) await title();
       cover.className = ''; $('#app').inert = false;
