@@ -21,6 +21,13 @@
     if (a === 'grip' || f === 'nerv') return f === 'down' ? 'down' : f === 'shy' ? 'shy' : 'nerv';
     return W.includes(f) ? f : 'calm';
   }
+  const GUEST = ['mi_look', 'mi_smile', 'zhe_hi', 'zhe_laugh', 'duke_crash'];
+  // 換場景：背景和 Duke 躲的樣子
+  const PLACE = { cafe: ['cafe', 'duke_spy'], book: ['bookstore', 'duke_book'] };
+  function place(k) {
+    document.querySelectorAll('.bg').forEach((im) => im.setAttribute('href', `img/${PLACE[k][0]}.webp`));
+    document.querySelector('.peek').setAttribute('href', `img/${PLACE[k][1]}.webp`);
+  }
   const LEAN = { mid: [0, 0, 1], in: [9, 0, 1.035], back: [-9, 0, .965] };
   function lean(l, dir) { const v = LEAN[l] || LEAN.mid; return `translate(${v[0] * dir}px,0) scale(${v[2]})`; }
 
@@ -42,15 +49,17 @@
   }
   function scene() {
     const bw = 520, bh = bw * 4 / 3, by = EDGE - bh * .738, bx = 200 - bw / 2;
-    const bg = `<image href="img/cafe.webp" x="${bx}" y="${by}" width="${bw}" height="${bh}" preserveAspectRatio="none"/>`;
+    const bg = `<image class="bg" href="img/cafe.webp" x="${bx}" y="${by}" width="${bw}" height="${bh}" preserveAspectRatio="none"/>`;
     return `<defs><clipPath id="tbl"><rect x="-400" y="${EDGE}" width="1200" height="400"/></clipPath>
         <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1408" stop-opacity=".42"/><stop offset="1" stop-color="#2a1408" stop-opacity="0"/></linearGradient>
         <radialGradient id="lampglow"><stop offset="0" stop-color="#fff7b0"/><stop offset="1" stop-color="#ffd34d" stop-opacity="0"/></radialGradient></defs>
       <rect x="-600" y="-600" width="1600" height="1600" fill="#6b4a30"/>${bg}
       <g id="spy"><image class="peek" href="img/duke_spy.webp" x="136" y="212" width="142" height="142"/></g>
+      <g id="guest">${GUEST.map((n) => `<image class="pose" data-p="${n}" href="img/${n}.webp" x="${200 - 450 * .27}" y="${EDGE + 14 - 830 * .27}" width="${900 * .27}" height="${830 * .27}"/>`).join('')}</g>
       ${person('wolf', W)}${person('yuan', Y)}
       <g clip-path="url(#tbl)">${bg}<rect x="-400" y="${EDGE}" width="1200" height="16" fill="url(#shade)"/></g>
       <image id="cake" href="img/cake.webp" x="158" y="308" width="84" height="84" style="display:none"/>
+      <image id="radio" href="img/radio.webp" x="152" y="292" width="96" height="96" style="display:none"/>
       <g id="lamp"><circle id="glow" cx="131" cy="296" r="70" fill="url(#lampglow)"/>${['lamp', 'shades', 'flash', 'blow'].map((n) => `<image class="pose" data-p="${n}" href="img/duke_${n}.webp" x="70" y="222" width="259" height="194"/>`).join('')}</g>
       <rect id="dusk" x="-600" y="-600" width="1600" height="1600" fill="#ff7430" opacity="0" style="mix-blend-mode:multiply" pointer-events="none"/>
       <g id="spots"></g>`;
@@ -59,7 +68,7 @@
   const HAND = { calm: [-8, 292], smile: [-10, 292], sad: [-10, 288], happy: [-16, 262], cross: [-4, 330], hold: [-16, 250], away: [-24, 232], wide: [-2, 278], flat: [-14, 294], shy: [-10, 280], bag: [-2, 322], bagaway: [-14, 306] };
 
   window.ART = {
-    scene, yuan, wolf, lean, HAND, HEAD, EYES,
+    scene, place, yuan, wolf, lean, HAND, HEAD, EYES,
     face: (m) => `<img src="img/duke_face_${m}.webp" alt="Duke">`,
     big: () => `<image href="img/duke_shout.webp" x="-108" y="-72" width="216" height="220" preserveAspectRatio="xMidYMax meet"/>`
   };

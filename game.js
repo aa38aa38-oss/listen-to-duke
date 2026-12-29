@@ -1,12 +1,14 @@
 /* 《聽 Duke 的》遊戲流程 */
 (function () {
   'use strict';
-  const S = window.STORY, A = window.ART, $ = (s) => document.querySelector(s);
-  const NAME = { Y: '予安', W: '灰狼', D: 'Duke' };
+  const S = window.STORY, LEVELS = [S, window.STORY2], A = window.ART, $ = (s) => document.querySelector(s);
+  const NAME = { Y: '予安', W: '灰狼', D: 'Duke', M: '小米', Z: '阿哲' };
+  let L = S, moments = S.moments, callname = '灰狼'; // 現在這一關、這一關的題目、予安怎麼叫他
   const panel = $('#panel'), phone = $('#phone'), cover = $('#cover');
   const fast = /[?&]fast/.test(location.search); // 測試用：不等待、不逐字
   const sleep = (ms) => new Promise((r) => setTimeout(r, fast ? 0 : ms));
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('duke.' + k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('duke.' + k, JSON.stringify(v)); } catch (e) {} } };
+  const NUM = ['', '一', '二', '三'], key = (k) => (L.no === 1 ? k : k + L.no); // 每一關各自存
   let limit = store.get('limit', true), sound = store.get('sound', true);
   let st, pose;
 
@@ -88,9 +90,17 @@
     if (y === 'gone') $('#yuan').classList.add('gone');
     else if (y) { pose.y = y; draw('yuan', y); }
     if (w) { pose.w = w; draw('wolf', w); }
-    if (prop === 'cake') $('#cake').style.display = '';
+    for (const q of [].concat(prop || [])) {
+      if (q === 'cake' || q === 'radio') $('#' + q).style.display = '';
+      else guest(q === 'alone' ? '' : q === 'crash' ? 'duke_crash' : q.replace(':', '_'));
+    }
     if (e) { if (e.y) look('yuan', e.y); if (e.w) look('wolf', e.w); }
   }
+  function guest(n) { // 客人站在兩個人中間，Duke 就先躲起來
+    document.querySelectorAll('#guest .pose').forEach((im) => im.classList.toggle('on', im.dataset.p === n));
+    $('#spy').style.display = n ? 'none' : '';
+  }
+  const props = () => { $('#cake').style.display = $('#radio').style.display = 'none'; guest(''); };
   const ava = (mood) => `<div class="ava">${A.face(mood)}</div>`;
 
   /* ── 對話 ── */
@@ -105,8 +115,8 @@
   let skip = false; // 忘情燈看過以後可以整段跳過
   async function say(who, text, y, w, prop, e) {
     if (skip) return;
-    act(y, w, prop, e);
-    const mood = /歹勢|不太好|奇怪|自己|關掉/.test(text) ? 'oops' : /！/.test(text) ? 'shout' : 'cool';
+    act(y, w, prop, e); text = text.replace('{name}', callname);
+    const mood = /不是我教的|只有我們|沒有聲音了/.test(text) ? 'touch' : /歹勢|不太好|奇怪|自己|關掉/.test(text) ? 'oops' : /！/.test(text) ? 'shout' : 'cool';
     panel.className = 'tap ' + who;
     panel.innerHTML = `<div class="talk ${who}">${who === 'D' ? ava(mood) : ''}<div>${NAME[who] ? `<span class="who">${NAME[who]}</span>` : ''}<p class="txt"></p></div></div>`;
     const p = panel.querySelector('.txt');
@@ -214,11 +224,11 @@
   async function moment(m, i) {
     m = Object.assign({}, m, { isCold: !!m.cold && st.c <= 1 });
     $('#clock').textContent = m.time;
-    $('#dots').innerHTML = S.moments.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
-    $('#dusk').setAttribute('opacity', [0, 0, .03, .07, .12, .18, .25, .36][i]);
-    $('#cake').style.display = 'none'; hud();
+    $('#dots').innerHTML = moments.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
+    $('#dusk').setAttribute('opacity', [0, 0, .03, .07, .12, .18, .25, .36][i] * (L.no === 1 ? 1 : .8));
+    props(); hud();
     look('yuan', ''); look('wolf', '');
-    const wiped = store.get('wipes', 0), tut = !wiped, dj = wiped && S.dejavu[Math.min(3, wiped)][i];
+    const wiped = store.get(key('wipes'), 0), tut = L.no === 1 && !wiped, dj = wiped && L.dejavu[Math.min(3, wiped)][i];
     if (dj) for (const l of dj) await line([l[0], l[1].replace('{n}', wiped + 1), ...l.slice(2)]);
     for (const l of m.lines) await line(l);
     if (tut && i === 1) await say('D', '這次換你自己看！有三個地方，最多偷看兩個，找出她真正的心情。');
@@ -232,10 +242,10 @@
     let c = r.card, late = !c;
     if (late) c = m.silence !== undefined ? Object.assign({}, m.cards[m.silence], { t: '（你沒傳，他就安靜著）' }) : LATE;
     if (m.isCold && c.cold) c = Object.assign({}, c, c.cold);
-    if (c.special === 'cake' && st.c < 2) c = Object.assign({}, c, c.alt);
+    if (c.special && st.c < 2) c = Object.assign({}, c, c.alt);
     const shy = st.n <= 0;
     const gain = c.c > 0 && shy ? Math.max(1, c.c - 1) : c.c;
-    if (i === 0 && c === m.cards[0]) st.named = true;
+    if ((L.no === 1 && i === 0 && c === m.cards[0]) || /暉/.test(c.say[0])) { st.named = true; if (L.no === 2) callname = '暉朗'; }
     if (late) await say('N', '時間到了。你的提示沒有傳出去。');
     if (c.off) { st.off = true; await say('N', '灰狼聽完，慢慢伸手，把耳機拿了下來。', null, ['soft', 'off', 'mid']); }
     const said = c.say[shy ? 1 : 0], quiet = /^（/.test(said);
@@ -256,7 +266,7 @@
     await say('Y', c.y, c.yp);
     if (c.after) await lines(c.after);
     if (tut && i === 0) await say('D', '看桌上那一條！那是她的心情。越滿，她越開心。空了，她就會走！');
-    st.h += c.h; if (c.oil) st.oil++; if (found) st.found++;
+    st.h += c.h; if (c.oil) st.oil++; if (c.k) st.k += c.k; if (found) st.found++;
     st.log.push({ i, title: m.title, sent: c.t, found, insight: (m.isCold ? m.cold : m).insight, d: gain, yh: c.yh, wh: c.wh });
     if (i >= 2 && gain < 0 && st.c <= -5) return false;
     if (m.chat) await chat(m.chat);
@@ -265,7 +275,7 @@
 
   /* ── 灰狼的訊息 ── */
   async function chat(q) {
-    await say('N', q.lead, 'gone', ['down', 'rest', 'mid']);
+    guest(''); await say('N', q.lead, 'gone', ['down', 'rest', 'mid']);
     $('#hud').hidden = true; phone.hidden = false; phone.innerHTML = '<header>灰狼</header>'; sfx.buzz();
     panel.className = ''; panel.innerHTML = '<h2>灰狼傳訊息給你</h2><p class="sub">慢慢想，這題不限時。</p>';
     const bub = async (t, me) => { await sleep(me ? 100 : 650); phone.insertAdjacentHTML('beforeend', `<div class="bub${me ? ' me' : ''}">${t}</div>`); };
@@ -282,44 +292,46 @@
 
   /* ── 結尾：兩份心聲 ── */
   async function ending(left) {
-    const k = left ? 'leave' : st.c >= 8 ? 'good' : 'polite', e = S.endings[k];
+    const k = left ? 'leave' : st.c >= 8 ? 'good' : 'polite', e = L.endings[k];
     st.end = k; $('#hud').hidden = true;
     for (const l of (k === 'good' && !st.named ? e.unnamed : e.lines)) await line(l);
-    await say('N', left ? '她先走了。這次約會，提早結束。' : '約會結束了。第一關，完成！');
-    const got = store.get('ends', []); if (!got.includes(k)) got.push(k); store.set('ends', got);
+    await say('N', left ? '她先走了。這次約會，提早結束。' : `約會結束了。第${NUM[L.no]}關，完成！`);
+    const got = store.get(key('ends'), []); if (!got.includes(k)) got.push(k); store.set(key('ends'), got);
     const by = st.log.slice().sort((a, b) => b.d - a.d);
     const pick = [...new Set([by[0], by[by.length - 1], st.log[st.log.length - 1], ...by])].slice(0, 3).sort((a, b) => a.i - b.i);
-    const self = st.h >= 5 ? '我還不敢說這是喜歡。但是我想再見到她。這個，是真的。' : st.h >= 0 ? '我還是不確定。只是回家的路上，一直想到她笑的樣子。' : '今天說了好多話。可是想一想，好像沒有幾句是我自己的。';
+    const self = L.self[st.h >= 5 ? 0 : st.h >= 0 ? 1 : 2];
     const les = st.oil >= 3 ? 'oil' : st.h < 0 ? 'honest' : st.found < st.log.length / 2 ? 'look' : 'good';
     const worst = by[by.length - 1];
     const why = left ? `她的心情空了，所以在第 ${st.log.length} 題後先離開。最讓她不舒服的是「${worst.title}」那一題，你傳的提示是：${worst.sent}。`
-      : `${S.moments.length} 題都完成了，第一關到這裡結束。她最後的心情：${moodName()}。` + (k === 'good' ? '所以她先約了下次！' : '心情條全滿，她就會先約下次。');
+      : `${moments.length} 題都完成了，第${NUM[L.no]}關到這裡結束。她最後的心情：${moodName()}。` + (k === 'good' ? '所以她主動約了下次！' : '心情條全滿，她就會主動約下次。');
     cover.className = 'on'; $('#app').inert = true;
-    cover.innerHTML = `<div class="report" data-native><p class="tag">${left ? '約會提早結束' : '第一關完成'}（${e.tag}）</p><h1>${e.name}</h1>
-      <div class="dq">${ava(k === 'good' ? 'shout' : 'oops')}<p>${e.duke}</p></div>
+    cover.innerHTML = `<div class="report" data-native><p class="tag">${left ? '約會提早結束' : `第${NUM[L.no]}關完成`}（${e.tag}）</p><h1>${e.name}</h1>
+      <div class="dq">${ava(e.face || (k === 'good' ? 'shout' : 'oops'))}<p>${e.duke}</p></div>
       <h2>為什麼是這個結果？</h2><p class="why">${why}</p>
       <h2>他們沒說出口的話</h2><p class="sub">你看對了 ${st.found} 次訊號，一共 ${st.log.length} 次。</p>
       ${pick.map((m) => `<section class="mem"><h3>${m.title}</h3><p class="sub">你傳的提示：${m.sent}<br>${m.found ? '你看對了：' : '你漏看了：'}${m.insight}</p>
         <p class="voice y"><b>予安心裡想</b>${m.yh}</p><p class="voice w"><b>灰狼心裡想</b>${m.wh}</p></section>`).join('')}
-      <section class="mem"><h3>回家路上</h3><p class="voice w"><b>灰狼問自己：我喜歡她嗎？</b>${self}</p><p class="voice w">對了，今天我最不緊張的時候，是傳訊息給 Duke。</p></section>
+      <section class="mem"><h3>回家路上</h3><p class="voice w"><b>灰狼問自己：我喜歡她嗎？</b>${self}</p><p class="voice w">${L.extra}</p></section>
       <h2>今天學到的事</h2><p class="lesson">${S.lessons[les]}</p>
-      <h2>第一關，你看過的結果</h2><div class="ends">${['good', 'polite', 'leave'].map((x) => `<span class="${got.includes(x) ? 'got' : ''}">${got.includes(x) ? S.endings[x].name : '？？？'}</span>`).join('')}</div>
+      <h2>第${NUM[L.no]}關，你看過的結果</h2><div class="ends">${['good', 'polite', 'leave'].map((x) => `<span class="${got.includes(x) ? 'got' : ''}">${got.includes(x) ? L.endings[x].name : '？？？'}</span>`).join('')}</div>
       <h2>接下來呢？</h2><div class="pick"><button class="btn go" id="again">再玩一次<small>Duke 會用忘情燈，讓他們忘記今天</small></button>
-      <button class="btn" id="next">前往下一關<small>${e.next}</small></button><p class="why" id="soon" hidden>第二關還在製作中。這次的結果已經存好了，做好以後可以接著玩！</p></div></div>`;
-    store.set('lv1', { end: k, c: st.c, h: st.h, k: st.k, n: st.n, found: st.found, named: !!st.named, off: st.off });
-    $('#next').onclick = () => { $('#soon').hidden = false; $('#soon').scrollIntoView({ block: 'nearest' }); };
-    await new Promise((r) => ($('#again').onclick = r));
-    return k;
+      <button class="btn" id="next">前往下一關<small>${e.next}</small></button><p class="why" id="soon" hidden>第三關還在製作中。這次的結果已經存好了，做好以後可以接著玩！</p></div></div>`;
+    store.set('lv' + L.no, { end: k, c: st.c, h: st.h, k: st.k, n: st.n, found: st.found, named: !!st.named, off: st.off });
+    const go = await new Promise((r) => {
+      $('#again').onclick = () => r('again');
+      $('#next').onclick = () => { if (LEVELS[L.no]) return r('next'); $('#soon').hidden = false; $('#soon').scrollIntoView({ block: 'nearest' }); };
+    });
+    return [go, k];
   }
 
   /* ── 再玩一次：Duke 牌忘情燈 ── */
   async function wipe(k) {
-    const n = store.get('wipes', 0) + 1, W = S.wipe, list = n === 1 ? W.first : n === 2 ? W.second : W.more;
+    const n = store.get(key('wipes'), 0) + 1, W = L.wipe, list = n === 1 ? W.first : n === 2 ? W.second : W.more;
     const lamp = $('#lamp'), pose = (p) => lamp.querySelectorAll('.pose').forEach((im) => im.classList.toggle('on', im.dataset.p === p));
-    cover.className = ''; cover.innerHTML = ''; $('#app').inert = false; $('#cake').style.display = 'none'; $('#dusk').setAttribute('opacity', 0);
+    cover.className = ''; cover.innerHTML = ''; $('#app').inert = false; props(); $('#dusk').setAttribute('opacity', 0);
     if (n > 1) { $('#skip').hidden = false; $('#skip').onclick = () => { skip = true; if (typing) typing(); if (onTap) { const f = onTap; onTap = null; f(); } }; }
     if (k === 'good') act(['smile', 'bag', 'in'], ['soft', 'rest', 'mid']);
-    await line(W.back[k]);
+    await line(L.back[k]);
     st.off = false; // 耳機戴回去
     act(['wide', 'rest', 'mid'], ['nerv', 'grip', 'mid']);
     $('#spy').style.display = 'none'; lamp.classList.add('on');
@@ -330,7 +342,7 @@
       else await line([s.l[0], s.l[1].replace('{n}', n + 1), ...s.l.slice(2)]);
     }
     if (skip) await flash(pose);
-    store.set('wipes', n); skip = false; $('#skip').hidden = true;
+    store.set(key('wipes'), n); skip = false; $('#skip').hidden = true;
     lamp.classList.remove('on'); pose(''); $('#spy').style.display = '';
   }
   async function flash(pose) {
@@ -347,11 +359,23 @@
   function title() {
     const old = store.get('lv1', null);
     cover.className = 'on'; $('#app').inert = true;
-    cover.innerHTML = `<div class="title"><header><h1>聽 Duke 的</h1><p>第一關：第一次約會</p></header>
+    cover.innerHTML = `<div class="title"><header><h1>聽 Duke 的</h1><p>指導灰狼談戀愛</p></header>
       <svg viewBox="-110 -112 220 250" preserveAspectRatio="xMidYMax meet"><g stroke="#ffd34d" stroke-width="7" opacity=".28">${Array.from({ length: 24 }, (_, i) => `<path d="M0,20 L0,-420" transform="rotate(${i * 15} 0 20)"/>`).join('')}</g>${A.big()}</svg>
-      <div class="box"><p>你是浪漫Duke，自稱情場公爵。今天要用耳機，教超內向的灰狼約會。</p>${old ? `<p class="sub">上次的結果：${S.endings[old.end].name}</p>` : ''}<button class="btn go" id="start">開始約會</button>${old ? '<button class="btn" id="intro">從頭看故事</button>' : ''}</div></div>`;
-    // 玩過的人直接開始約會，想看開場再看
-    return new Promise((r) => { $('#start').onclick = () => r(!old); if (old) $('#intro').onclick = () => r(true); });
+      <div class="box"><p>你是浪漫Duke，自稱情場公爵。今天要用耳機，教超內向的灰狼約會。</p>${old ? `<button class="btn go" id="lv2">第二關：${LEVELS[1].short}</button><div class="two"><button class="btn" id="start">第一關</button><button class="btn" id="intro">從頭看故事</button></div>` : '<button class="btn go" id="start">開始約會</button>'}</div></div>`;
+    // 玩過第一關的人，可以直接去第二關，或重玩第一關。[第幾關, 要不要看開場]
+    return new Promise((r) => { $('#start').onclick = () => r([1, !old]); if (old) { $('#intro').onclick = () => r([1, true]); $('#lv2').onclick = () => r([2, true]); } });
+  }
+
+  /* ── 開始一關：第二關會接著第一關的結果 ── */
+  function setup(no) {
+    L = LEVELS[no - 1]; A.place(L.place);
+    const p = no > 1 && store.get('lv' + (no - 1), null), end = p ? p.end : 'polite';
+    moments = L.moments.filter((m) => !m.when || m.when.includes(end));
+    callname = p && (p.named || p.end === 'good') ? '暉朗' : '灰狼';
+    st = { c: p ? { good: 2, polite: 0, leave: -2 }[end] : 0, n: end === 'good' && p ? 1 : -1, h: 0, oil: 0, k: 0, found: 0, off: false, named: callname === '暉朗', log: [] };
+    pose = {}; window.__st = st; window.__moments = moments;
+    $('#dusk').setAttribute('opacity', 0); props(); $('#clock').textContent = moments[0].time; $('#dots').innerHTML = ''; $('#hud').hidden = true;
+    act(['calm', 'cup', 'mid'], ['nerv', 'grip', 'mid']);
   }
 
   function toggles() {
@@ -362,22 +386,21 @@
 
   async function main() {
     toggles();
-    let first = true; idle('yuan'); idle('wolf');
+    ['bookstore', 'duke_book', 'duke_face_touch', 'duke_face_lone'].forEach((n) => { new Image().src = `img/${n}.webp`; }); // 先載好，換關才不會閃
+    idle('yuan'); idle('wolf'); setup(1);
+    let [no, intro] = await title();
     for (;;) {
-      st = { c: 0, n: -1, h: 0, oil: 0, k: 0, found: 0, off: false, log: [] }; pose = {}; window.__st = st;
-      $('#dusk').setAttribute('opacity', 0); $('#cake').style.display = 'none'; $('#clock').textContent = '15:00'; $('#dots').innerHTML = ''; $('#hud').hidden = true;
-      act(['calm', 'cup', 'mid'], ['nerv', 'grip', 'mid']);
-      let intro = false; if (first) intro = await title();
-      cover.className = ''; $('#app').inert = false;
+      setup(no); cover.className = ''; cover.innerHTML = ''; $('#app').inert = false;
       if (intro) {
-        // 前五句是三年前的回憶
-        act('gone'); $('#scene').classList.add('past');
-        for (const [k, l] of S.intro.entries()) { if (k === 5) $('#scene').classList.remove('past'); await line(l); }
+        // 第一關的前五句是三年前的回憶
+        if (no === 1) { act('gone'); $('#scene').classList.add('past'); }
+        for (const [k, l] of L.intro.entries()) { if (k === 5) $('#scene').classList.remove('past'); await line(l); }
       }
-      first = false;
       let ok = true;
-      for (let i = 0; ok && i < S.moments.length; i++) ok = await moment(S.moments[i], i);
-      await wipe(await ending(!ok));
+      for (let i = 0; ok && i < moments.length; i++) ok = await moment(moments[i], i);
+      const [go, k] = await ending(!ok);
+      intro = go === 'next';
+      if (intro) no++; else await wipe(k);
     }
   }
   main();
