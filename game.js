@@ -87,22 +87,24 @@
   const line = (l) => say(l[0], l[1], l[2], l[3], l[4]);
 
   /* ── 看訊號 ── */
-  const LABEL = { face: '看她的臉', hands: '看她的手', body: '看她的身體', wolf: '看灰狼' };
-  const SHORT = { face: '她的臉', hands: '她的手', body: '她的身體', wolf: '灰狼' };
+  const LABEL = { face: '偷看她的表情', hands: '偷看她的手', body: '偷看她的身體', wolf: '看看灰狼' };
+  const TAG = { face: '表情', hands: '手', body: '身體', wolf: '灰狼' };
+  const SHORT = { face: '她的表情', hands: '她的手', body: '她的身體', wolf: '灰狼' };
   async function observe(m, first) {
     const src = m.isCold ? m.cold : m, look = src.look, seen = [];
     const yx = A.HEAD.yuan, h = A.HAND[A.yuan(pose.y)];
-    const at = { face: [yx - 4, 158], hands: [yx + h[0], h[1]], body: [yx + 48, 262], wolf: [A.HEAD.wolf - 48, 270] };
-    $('#spots').innerHTML = Object.keys(at).map((k) => `<g class="spot" data-spot="${k}" role="button" tabindex="0" aria-label="${LABEL[k]}" transform="translate(${at[k]})"><circle r="29" fill="transparent"/><circle class="ring" r="13"/><circle class="core" r="6"/></g>`).join('');
+    const at = { face: [yx + 46, 188], hands: [yx + h[0], h[1]], body: [yx + 48, 262], wolf: [A.HEAD.wolf - 48, 270] };
+    // 第一題由 Duke 帶著做，只亮關鍵的那一個點
+    $('#spots').innerHTML = (first ? [m.key] : Object.keys(at)).map((k) => `<g class="spot" data-spot="${k}" role="button" tabindex="0" aria-label="${LABEL[k]}" transform="translate(${at[k]})"><circle r="29" fill="transparent"/><circle class="ring" r="13"/><circle class="core" r="6"/><rect class="tag" x="${-10 - TAG[k].length * 7}" y="16" width="${20 + TAG[k].length * 14}" height="21" rx="10.5"/><text class="tagt" y="31.5">${TAG[k]}</text></g>`).join('');
     let found = false;
     while (seen.length < 2 && !found) {
       const left = 2 - seen.length;
       panel.className = '';
-      panel.innerHTML = `<h2>看訊號：點一個你在意的地方</h2>
-        ${seen.length ? `<ul class="seen">${seen.map((k) => `<li><b>${SHORT[k]}：</b>${look[k]}</li>`).join('')}</ul>` : `<p class="sub">${first ? '畫面上有四個圓點。看對了，就會知道她現在的心情，還有更多時間想提示。' : '她現在是什麼心情？'}</p>`}
-        <p class="sub">還可以看 ${left} 次</p><div class="foot"><button class="btn" data-skip>不看了，直接傳提示</button></div>`;
+      panel.innerHTML = `<h2>她心裡在想什麼？點一個地方偷看</h2>
+        ${seen.length ? `<ul class="seen">${seen.map((k) => `<li><b>${SHORT[k]}：</b>${look[k]}</li>`).join('')}</ul>` : `<p class="sub">${first ? '點畫面上的「表情」，看看她的臉。' : '有一個地方藏著她真正的心情。找到了，再決定怎麼教灰狼。'}</p>`}
+        ${first ? '' : `<p class="sub">還可以偷看 ${left} 次</p><div class="foot"><button class="btn" data-skip>不看了，直接傳提示</button></div>`}`;
       const k = await new Promise((r) => {
-        panel.querySelector('[data-skip]').onclick = () => r(null);
+        if (!first) panel.querySelector('[data-skip]').onclick = () => r(null);
         document.querySelectorAll('.spot').forEach((s) => { s.onclick = () => r(s.dataset.spot); s.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); r(s.dataset.spot); } }; });
       });
       if (!k) break;
@@ -113,7 +115,7 @@
     if (seen.length) {
       panel.className = 'tap';
       panel.innerHTML = `<ul class="seen">${seen.map((k) => `<li><b>${SHORT[k]}：</b>${look[k]}</li>`).join('')}</ul>
-        ${found ? `<div class="key">看對了！${src.insight}</div>` : '<p class="sub">好像還漏掉了什麼……先憑感覺吧。</p>'}<span class="next">點一下，傳提示 ▾</span>`;
+        ${found ? `<div class="key">看對了！${src.insight}</div>${limit ? '<p class="sub">獎勵：想提示的時間多 5 秒。</p>' : ''}` : '<p class="sub">好像還漏掉了什麼……先憑感覺吧。</p>'}<span class="next">點一下，傳提示 ▾</span>`;
       await new Promise((r) => (onTap = r));
     }
     return found;
@@ -158,10 +160,11 @@
     $('#dusk').setAttribute('opacity', [0, 0, .03, .07, .12, .18, .25, .36][i]);
     $('#cake').style.display = 'none';
     for (const l of m.lines) await line(l);
+    if (i === 1) await say('D', '這次換你自己看！有四個地方，最多偷看兩個，找出她真正的心情。');
     if (m.isCold) act(m.cold.pose, ['down', 'cup', 'mid']);
-    if (i === 0) await say('D', '看好喔。先看她的反應，再傳一個短短的提示給灰狼！');
+    if (i === 0) await say('D', '先不要急著出招！人的嘴巴會客氣，表情不會。來，先偷看她的表情！');
     const found = await observe(m, i === 0);
-    if (i === 0) await say('D', '換你出招！記得，灰狼太緊張的時候，話會講得歪歪的。');
+    if (i === 0) await say('D', '看到沒？她真的想知道。那現在選一張提示，教灰狼怎麼回她。他太緊張，話會講得歪歪的，先叫他深呼吸也可以！');
     const r = await choose(m, found);
     let c = r.card, late = !c;
     if (late) c = m.silence !== undefined ? Object.assign({}, m.cards[m.silence], { t: '（你沒傳，他就安靜著）' }) : LATE;

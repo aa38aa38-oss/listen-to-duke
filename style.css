@@ -61,6 +61,7 @@ h2{font-size:18px;margin:0;line-height:1.4}
 #dusk{transition:opacity 2s}
 .spot{cursor:pointer}.spot .ring{fill:#fff6;stroke:#fff;stroke-width:3;animation:rg 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 .spot .core{fill:var(--rose);stroke:#fff;stroke-width:2}
+.spot .tag{fill:#3b2722;stroke:#fff6e6;stroke-width:1.5}.spot .tagt{fill:#fff6e6;font-size:13px;font-weight:700;text-anchor:middle}
 .spot.done{pointer-events:none;opacity:.35}
 @keyframes rg{50%{transform:scale(1.25);opacity:.6}}
 #cover{position:fixed;inset:0;z-index:5;display:none}
