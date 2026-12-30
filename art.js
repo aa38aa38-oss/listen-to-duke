@@ -14,16 +14,19 @@
     if (a === 'bag') return /avert|away|flat|down|wide/.test(f) ? 'bagaway' : 'bag';
     return { down: 'sad' }[f] || (Y.includes(f) ? f : 'calm');
   }
-  function wolf(p, off) {
+  // 第三關沒有耳機：這四個姿勢有「沒耳機」的版本（原圖/第三關/拿掉耳機.py）
+  const BARE = ['nerv', 'calm', 'down', 'soft'];
+  function wolf(p, off, bare) {
     const [f, a] = p;
+    if (bare) { const n = wolf(p[1] === 'ear' ? ['shy', 'ear'] : p); return BARE.includes(n) ? n + '_n' : n; }
     if (off) return a === 'off' || /down|nerv/.test(f) ? 'off' : 'open';
     if (a === 'ear') return f === 'shy' ? 'shy' : 'ear';
     if (a === 'grip' || f === 'nerv') return f === 'down' ? 'down' : f === 'shy' ? 'shy' : 'nerv';
     return W.includes(f) ? f : 'calm';
   }
-  const GUEST = ['mi_look', 'mi_smile', 'zhe_hi', 'zhe_laugh', 'duke_crash'];
+  const GUEST = ['mi_look', 'mi_smile', 'zhe_hi', 'zhe_laugh', 'duke_crash', 'du_fish', 'du_true', 'du_blush', 'du_tear'];
   // 換場景：背景和 Duke 躲的樣子
-  const PLACE = { cafe: ['cafe', 'duke_spy'], book: ['bookstore', 'duke_book'] };
+  const PLACE = { cafe: ['cafe', 'duke_spy'], book: ['bookstore', 'duke_book'], river: ['river', 'duke_fish'], stirfry: ['stirfry', 'duke_fish'] };
   function place(k) {
     document.querySelectorAll('.bg').forEach((im) => im.setAttribute('href', `img/${PLACE[k][0]}.webp`));
     document.querySelector('.peek').setAttribute('href', `img/${PLACE[k][1]}.webp`);
@@ -56,10 +59,11 @@
       <rect x="-600" y="-600" width="1600" height="1600" fill="#6b4a30"/>${bg}
       <g id="spy"><image class="peek" href="img/duke_spy.webp" x="136" y="212" width="142" height="142"/></g>
       <g id="guest">${GUEST.map((n) => `<image class="pose" data-p="${n}" href="img/${n}.webp" x="${200 - 450 * .27}" y="${EDGE + 14 - 830 * .27}" width="${900 * .27}" height="${830 * .27}"/>`).join('')}</g>
-      ${person('wolf', W)}${person('yuan', Y)}
+      ${person('wolf', W.concat(BARE.map((n) => n + '_n')))}${person('yuan', Y)}
       <g clip-path="url(#tbl)">${bg}<rect x="-400" y="${EDGE}" width="1200" height="16" fill="url(#shade)"/></g>
       <image id="cake" href="img/cake.webp" x="158" y="308" width="84" height="84" style="display:none"/>
       <image id="radio" href="img/radio.webp" x="152" y="292" width="96" height="96" style="display:none"/>
+      <image id="lantern" href="img/lantern.webp" x="160" y="296" width="82" height="82" style="display:none"/>
       <g id="lamp"><circle id="glow" cx="131" cy="296" r="70" fill="url(#lampglow)"/>${['lamp', 'shades', 'flash', 'blow'].map((n) => `<image class="pose" data-p="${n}" href="img/duke_${n}.webp" x="70" y="222" width="259" height="194"/>`).join('')}</g>
       <rect id="dusk" x="-600" y="-600" width="1600" height="1600" fill="#ff7430" opacity="0" style="mix-blend-mode:multiply" pointer-events="none"/>
       <g id="spots"></g>`;
