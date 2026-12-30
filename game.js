@@ -244,7 +244,7 @@
     if (st.c > -3) st.warned = false;
     else if (i >= 2 && !st.warned) { st.warned = true; sfx.buzz(); await line(ui('warn', ['D', '兄弟，她快要走了！再讓她不舒服，約會就結束了。先看清楚她的心情！'])); }
     const found = await observe(m, tut && i === 0);
-    if (tut && i === 0) await say('D', '看到沒？她真的想知道。那現在選一張提示，教灰狼怎麼回她。他太緊張，話會講得歪歪的，先叫他深呼吸也可以！');
+    if (tut && i === 0) await say('D', '看到沒？她真的想知道。那現在選一張提示，教灰狼怎麼回她。他太緊張，先叫他深呼吸也可以！');
     const r = await choose(m, found);
     let c = r.card, late = !c;
     if (late) c = m.silence !== undefined ? Object.assign({}, m.cards[m.silence], { t: ui('quiet', '（你沒傳，他就安靜著）') }) : LATE;
@@ -276,23 +276,34 @@
     st.h += c.h; if (c.oil) st.oil++; if (c.k) st.k += c.k; if (found) st.found++;
     st.log.push({ i, title: m.title, sent: c.t, found, insight: (m.isCold ? m.cold : m).insight, d: gain, yh: c.yh, wh: c.wh });
     if (i >= 2 && gain < 0 && st.c <= -5) return false;
+    if (c.k) { sfx.key(); await say('N', `${heartUp()} ${heartRow()}`); }
     if (m.chat) await chat(m.chat);
     return true;
   }
+
+  /* ── 灰狼的心：三關裡，他想清楚了幾次（集滿 L3 的 need，最後才有第三個答案） ── */
+  const NEED = LEVELS[2].need;
+  const hearts = () => st.k + LEVELS.slice(0, L.no - 1).reduce((n, x) => n + ((store.get('lv' + x.no, null) || {}).k || 0), 0);
+  const heartRow = () => { const n = Math.min(NEED, hearts()); return '♥\uFE0E'.repeat(n) + '♡\uFE0E'.repeat(NEED - n); };
+  const heartUp = () => (hearts() >= NEED ? '灰狼的心，已經很清楚了。' : '灰狼好像更懂自己的心了。');
 
   /* ── 灰狼的訊息 ── */
   async function chat(q) {
     guest(''); await say('N', q.lead, 'gone', ['down', 'rest', 'mid']);
     $('#hud').hidden = true; phone.hidden = false; phone.innerHTML = '<header>灰狼</header>'; sfx.buzz();
-    panel.className = ''; panel.innerHTML = '<h2>灰狼傳訊息給你</h2><p class="sub">慢慢想，這題不限時。</p>';
+    panel.className = ''; panel.innerHTML = '<h2>灰狼傳訊息給你</h2><p class="sub">不限時，予安也看不到。你怎麼回，會影響灰狼懂不懂自己的心。</p>';
     const bub = async (t, me) => { await sleep(me ? 100 : 650); phone.insertAdjacentHTML('beforeend', `<div class="bub${me ? ' me' : ''}">${t}</div>`); };
     for (const t of q.msgs) await bub(t);
     panel.insertAdjacentHTML('beforeend', `<div class="opts">${q.opts.map((o, i) => `<button class="btn" data-i="${i}">${o.t}</button>`).join('')}</div>`);
     const o = await new Promise((r) => panel.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => r(q.opts[b.dataset.i]))));
     sfx.send(); panel.querySelector('.opts').remove(); panel.querySelector('.sub').textContent = '';
-    st.c = Math.max(-4, st.c + o.c); st.n = Math.max(-2, Math.min(4, st.n + o.n)); st.h += o.h; if (o === q.opts[2]) st.k++; // 她不在場，不會因為這題離開
+    st.c = Math.max(-4, st.c + o.c); st.n = Math.max(-2, Math.min(4, st.n + o.n)); st.h += o.h; const got = o === q.opts[2]; if (got) st.k++; // 她不在場，不會因為這題離開
     await bub(o.t, true); for (const t of o.r) await bub(t);
-    panel.className = 'tap'; panel.insertAdjacentHTML('beforeend', '<span class="next">收起手機 ▾</span>');
+    if (got) sfx.key();
+    panel.className = 'tap';
+    panel.innerHTML = `<h2>${got ? heartUp() : '灰狼沒有再想下去。'}</h2>
+      <p class="hearts"><span>灰狼的心</span><b class="${got ? 'up' : ''}" aria-label="${Math.min(NEED, hearts())} 個，一共 ${NEED} 個">${heartRow()}</b></p>
+      <p class="sub">${o.n > 0 ? '他也放鬆了一點。' : o.n < 0 ? '他變得更緊張了。' : '他的心情沒有變。'}</p><span class="next">收起手機 ▾</span>`;
     await new Promise((r) => (onTap = r));
     phone.hidden = true;
   }
@@ -313,8 +324,7 @@
   /* ── 第三關的最後一題：他的心，想往哪裡走 ── */
   async function finale(left) {
     const H = L.heart, E = L.endings;
-    const sum = st.k + ['lv1', 'lv2'].reduce((n, x) => n + ((store.get(x, null) || {}).k || 0), 0);
-    const knows = sum >= L.need; // 三關裡聽懂夠多次，他才想得清楚
+    const knows = hearts() >= NEED; // 三關裡聽懂夠多次，他才想得清楚
     $('#hud').hidden = true; look('yuan', ''); look('wolf', '');
     await lines(left ? H.leftLines : H.lines);
     panel.className = '';
@@ -336,7 +346,7 @@
     const got = store.get('final', []); if (!got.includes(k)) got.push(k); store.set('final', got);
     store.set('lv3', { end: k, c: st.c, h: st.h, k: st.k, n: st.n, found: st.found, no, left });
     const hint = got.length === 3 ? '三種結局，你都看過了。謝謝你，陪他們走到這裡。'
-      : !got.includes('duke') && !knows ? '還有一個答案，灰狼沒有想清楚。他傳訊息給你的時候，慢慢聽他說。三關都可以重玩。'
+      : !got.includes('duke') && !knows ? '還有一個答案，灰狼沒有想清楚。他傳訊息給你的時候，慢慢聽他說，集滿三顆心（現在 ' + heartRow() + '）。三關都可以重玩。'
       : !got.includes('love') && no ? '想要「兩盞水燈」，她的心情要到「很開心」。' : '最後一題選不一樣的答案，會有不一樣的結局。';
     cover.className = 'on'; $('#app').inert = true;
     cover.innerHTML = `<div class="report" data-native><p class="tag">${e.tag}</p><h1>${e.name}</h1><img class="cg" src="img/${e.cg}.webp" alt="">
