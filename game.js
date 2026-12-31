@@ -13,7 +13,7 @@
   let st, pose;
 
   /* ── 聲音 ── */
-  let ac, bus, beat = 0;
+  let ac, bus;
   function note(f, t, len, vol, type) {
     if (!ac || !sound) return;
     const o = ac.createOscillator(), g = ac.createGain();
@@ -22,18 +22,10 @@
     o.connect(g).connect(bus); o.start(t); o.stop(t + len);
   }
   const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
-  const CH = [[41, 57, 60, 64, 67], [40, 55, 59, 62, 66], [38, 53, 57, 60, 64], [43, 53, 57, 59, 64]];
   function wake() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
     ac = new C(); bus = ac.createBiquadFilter(); bus.type = 'lowpass'; bus.frequency.value = 1500; bus.connect(ac.destination);
-    setInterval(() => {
-      if (document.hidden || !sound || ac.state !== 'running') return;
-      const c = CH[(beat >> 3) % 4], t = ac.currentTime + .05, i = beat % 8;
-      if (i === 0) note(midi(c[0]), t, 2.6, .09, 'sine');
-      if (i !== 5) note(midi(c[1 + [0, 2, 1, 3, 2, 0, 3, 1][i]]), t + (i % 2 ? .05 : 0), 1.3, .035);
-      beat++;
-    }, 380);
   }
   const sfx = {
     tap() { if (ac) note(520, ac.currentTime, .08, .05); },
@@ -42,8 +34,24 @@
     flash() { if (ac) { [1760, 1320, 880, 440].forEach((f, i) => note(f, ac.currentTime + i * .05, .5, .07, 'sine')); note(90, ac.currentTime, .35, .16, 'square'); } },
     buzz() { if (ac) [0, .16].forEach((d) => note(110, ac.currentTime + d, .11, .13, 'square')); }
   };
-  document.addEventListener('pointerup', wake);
-  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+
+  /* ── 背景音樂：title 開頭、lv1 lv2 lv3 三關、end 結局（music/ 裡的檔案） ── */
+  // 只用一個播放器換歌：手機只准「玩家點過的播放器」出聲
+  const bgm = new Audio(); bgm.loop = true; bgm.preload = 'auto';
+  let song = '', ramp = 0; window.__bgm = bgm;
+  const tryPlay = () => { if (song && sound && !document.hidden && bgm.paused) bgm.play().catch(() => {}); }; // 還沒點過畫面會被擋，下次點就會播
+  function fade(to, then) { // iPhone 不能調音量，會直接換歌
+    clearInterval(ramp); const from = bgm.volume; let k = 0;
+    ramp = setInterval(() => { k = Math.min(1, k + .08); bgm.volume = Math.max(0, Math.min(1, from + (to - from) * k)); if (k === 1) { clearInterval(ramp); if (then) then(); } }, 50);
+  }
+  function music(n) {
+    if (song === n) return; song = n;
+    const go = () => { bgm.src = `music/${n}.m4a`; tryPlay(); fade(1); };
+    if (bgm.paused) go(); else fade(0, go);
+  }
+  document.addEventListener('pointerup', () => { wake(); tryPlay(); });
+  document.addEventListener('click', tryPlay);
+  document.addEventListener('visibilitychange', () => { document.hidden ? bgm.pause() : tryPlay(); if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 
   /* ── 畫面 ── */
   $('#scene').innerHTML = A.scene();
@@ -348,7 +356,7 @@
     const want = await new Promise((r) => panel.querySelectorAll('[data-k]').forEach((x) => (x.onclick = () => r(x.dataset.k))));
     sfx.key(); $('#tip').hidden = true;
     const no = want === 'love' && st.c < 8, k = no ? 'self' : want, e = E[k];
-    st.end = k; st.no = no;
+    st.end = k; st.no = no; music('end');
     await lines(left ? e.left : no ? e.no : e.lines);
     if (e.scene2) { // 換到熱炒店
       const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
@@ -441,6 +449,7 @@
   }
 
   function title() {
+    music('title');
     const old = store.get('lv1', null), top = store.get('lv2', null) ? 3 : 2; // 玩到哪一關
     cover.className = 'on'; $('#app').inert = true;
     cover.innerHTML = `<div class="title"><header><h1>聽 Duke 的</h1><p>指導灰狼談戀愛</p></header>
@@ -471,27 +480,28 @@
     $('#bLimit').textContent = limit ? '限時：開' : '限時：關'; $('#bSound').textContent = sound ? '聲音：開' : '聲音：關';
   }
   $('#bLimit').onclick = () => { limit = !limit; store.set('limit', limit); toggles(); };
-  $('#bSound').onclick = () => { sound = !sound; store.set('sound', sound); toggles(); };
+  $('#bSound').onclick = () => { sound = !sound; store.set('sound', sound); toggles(); sound ? tryPlay() : bgm.pause(); };
 
   async function main() {
     toggles();
     ['bookstore', 'duke_book', 'river', 'duke_fish', 'stirfry', 'end_love', 'end_self', 'end_duke', 'duke_face_touch', 'duke_face_lone', 'wolf_face'].forEach((n) => { new Image().src = `img/${n}.webp`; }); // 先載好，換關才不會閃
     idle('yuan'); idle('wolf'); setup(1);
-    let no = await title(), intro = true;
+    let no = await title(), intro = true, fresh = true; // fresh：剛從標題進來，開頭音樂先放完開場
     for (;;) {
-      setup(no); cover.className = ''; cover.innerHTML = ''; $('#app').inert = false;
+      setup(no); if (!intro || !fresh) music('lv' + no); cover.className = ''; cover.innerHTML = ''; $('#app').inert = false;
       if (intro) {
         if (store.get('lv' + no, null)) skippable(); // 玩過這一關，開場可以跳過
         // 第一關的前五句是三年前的回憶
         if (no === 1) { act('gone'); $('#scene').classList.add('past'); }
-        for (const [k, l] of L.intro.entries()) { if (k === 5) $('#scene').classList.remove('past'); await line(l); }
+        for (const [k, l] of L.intro.entries()) { if (k === 5) { $('#scene').classList.remove('past'); music('lv' + no); } await line(l); }
         $('#scene').classList.remove('past'); unskip();
       }
+      music('lv' + no); fresh = false;
       let ok = true;
       for (let i = 0; ok && i < moments.length; i++) ok = await moment(moments[i], i);
       const [go, k] = await (L.heart ? finale(!ok) : ending(!ok));
       intro = go !== 'again';
-      if (go === 'next') no++; else if (go === 'home') { setup(1); no = await title(); } else await wipe(k);
+      if (go === 'next') no++; else if (go === 'home') { setup(1); no = await title(); fresh = true; } else { music('lv' + no); await wipe(k); }
     }
   }
   main();
