@@ -6,7 +6,7 @@
  *   when：第一關的結果（good / polite / leave），開場會不一樣
  */
 window.STORY2 = {
-  no: 2, title: '第二關：新書店開幕', short: '新書店開幕', place: 'book',
+  no: 2, title: '第二關：新書店開幕', short: '新書店開幕', place: 'book', when: '一個禮拜後',
 
   intro: [
     ['N', '一個禮拜後。予安工作的新書店，今天開幕。'],

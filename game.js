@@ -464,6 +464,25 @@
     });
   }
 
+  /* ── 轉場：圓形收起來 → 這一關的插畫和名字 → 圓形打開。點一下可以快一點 ── */
+  async function travel(no, ready) {
+    const T = LEVELS[no - 1], el = $('#travel'), img = new Image(); let hurry = null;
+    const wait = (ms) => Promise.race([sleep(ms), new Promise((r) => (hurry = r))]);
+    img.src = `img/go_${no}.webp`; img.alt = ''; img.style.objectPosition = ['', '38% 52%', '58% 61%', '100% 40%'][no]; // 直的看左右、橫的看上下，三個人都要在畫面裡
+    el.innerHTML = '<div class="far"></div><div class="pic"></div><div class="name"><span></span><b></b><i></i></div>';
+    el.querySelector('.far').style.backgroundImage = `url(img/go_${no}.webp)`; // 直的手機比圖高，下面用同一張圖的模糊版補滿
+    el.querySelector('.pic').append(img);
+    el.querySelector('span').textContent = `第${NUM[no]}關`; el.querySelector('b').textContent = T.short; el.querySelector('i').textContent = T.when;
+    el.className = 'in'; el.hidden = false; el.onclick = () => { if (hurry) hurry(); };
+    await sleep(650); // 全黑了，才在後面換場景
+    ready();
+    await Promise.race([img.decode().catch(() => {}), sleep(2500)]); // 網路慢也不會卡住
+    el.className = 'show'; sfx.key();
+    await wait(3400);
+    el.className = 'out'; await sleep(750);
+    el.hidden = true; el.innerHTML = ''; el.onclick = null;
+  }
+
   /* ── 開始一關：第二關會接著第一關的結果 ── */
   function setup(no) {
     L = LEVELS[no - 1]; A.place(L.place);
@@ -484,15 +503,16 @@
 
   async function main() {
     toggles();
-    ['bookstore', 'duke_book', 'river', 'duke_fish', 'stirfry', 'end_love', 'end_self', 'end_duke', 'duke_face_touch', 'duke_face_lone', 'wolf_face'].forEach((n) => { new Image().src = `img/${n}.webp`; }); // 先載好，換關才不會閃
+    ['bookstore', 'duke_book', 'river', 'duke_fish', 'stirfry', 'end_love', 'end_self', 'end_duke', 'duke_face_touch', 'duke_face_lone', 'wolf_face', 'go_1', 'go_2', 'go_3'].forEach((n) => { new Image().src = `img/${n}.webp`; }); // 先載好，換關才不會閃
     idle('yuan'); idle('wolf'); setup(1);
     let no = await title(), intro = true, fresh = true; // fresh：剛從標題進來，開頭音樂先放完開場
     for (;;) {
-      setup(no); if (!intro || !fresh) music('lv' + no); cover.className = ''; cover.innerHTML = ''; $('#app').inert = false;
+      const open = () => { setup(no); if (!intro || !fresh) music('lv' + no); cover.className = ''; cover.innerHTML = ''; panel.className = ''; panel.innerHTML = ''; if (intro && no === 1) { act('gone'); $('#scene').classList.add('past'); } };
+      if (intro) await travel(no, open); else open(); // 忘情燈重玩，不用轉場
+      $('#app').inert = false;
       if (intro) {
         if (store.get('lv' + no, null)) skippable(); // 玩過這一關，開場可以跳過
         // 第一關的前五句是三年前的回憶
-        if (no === 1) { act('gone'); $('#scene').classList.add('past'); }
         for (const [k, l] of L.intro.entries()) { if (k === 5) { $('#scene').classList.remove('past'); music('lv' + no); } await line(l); }
         $('#scene').classList.remove('past'); unskip();
       }

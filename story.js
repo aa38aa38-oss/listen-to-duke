@@ -11,7 +11,7 @@
  *   yh 予安心聲、wh 灰狼心聲
  */
 window.STORY = {
-  no: 1, title: '第一關：第一次約會', short: '第一次約會', place: 'cafe',
+  no: 1, title: '第一關：第一次約會', short: '第一次約會', place: 'cafe', when: '灰狼和予安，第一次見面',
   intro: [
     ['N', '三年前，某間熱炒店。'],
     ['D', '少年仔，生做這緣投，叫啥物名？'],

@@ -5,7 +5,7 @@
  *   道具：'lantern' 水燈、'du:fish' 'du:true' 'du:blush' 'du:tear' 坐在對面的 Duke、'alone' 客人離開
  */
 window.STORY3 = {
-  no: 3, title: '第三關：夜晚的河堤', short: '夜晚的河堤', place: 'river', noEar: true, need: 3,
+  no: 3, title: '第三關：夜晚的河堤', short: '夜晚的河堤', place: 'river', when: '禮拜六晚上', noEar: true, need: 3,
 
   ui: {
     ask: '這一次，要自己想怎麼做？', skip: '不看了，直接決定', go: '點一下，做決定 ▾', sent: '他的選擇',
