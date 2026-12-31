@@ -131,3 +131,9 @@ h2{font-size:18px;margin:0;line-height:1.4}
 .hearts b.up{animation:heartup .5s ease-out}
 @keyframes heartup{40%{transform:scale(1.25)}}
 @media (prefers-reduced-motion:reduce){.hearts b.up{animation:none}}
+.ask{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-8px 0}
+.ask h2{margin:0}
+.tipb{flex:none;min-height:44px;padding:0 14px;border:2px solid #14807a;border-radius:22px;background:#fff;color:#0f6b66;font:inherit;font-size:15px;font-weight:700;white-space:nowrap}
+#tip{position:absolute;left:8px;right:8px;bottom:8px;padding:9px 13px;border:2px solid #14807a;border-radius:14px;background:#fff;color:#3b2722;font-size:15px;line-height:1.5;font-weight:700}
+#tip[hidden]{display:none}
+.hh{color:#c2334d;letter-spacing:2px}

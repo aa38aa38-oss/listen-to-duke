@@ -329,9 +329,18 @@
     await lines(left ? H.leftLines : H.lines);
     panel.className = '';
     const b = (k, ok, lock) => `<button class="btn" data-k="${k}"${ok ? '' : ' disabled'}>${ok ? `${H[k][0]}<small>${H[k][1]}</small>` : lock}</button>`;
-    panel.innerHTML = `<h2>${H.title}</h2><p class="sub">${H.sub}</p><div class="opts heart">${b('love', !left, H.lockLove)}${b('self', true)}${b('duke', knows, H.lockDuke)}</div>`;
+    panel.innerHTML = `<div class="ask"><h2>${H.title}</h2><button class="tipb" aria-expanded="false" aria-controls="tip">看提示</button></div><p class="sub">${H.sub}</p><div class="opts heart">${b('love', !left, H.lockLove)}${b('self', true)}${b('duke', knows, H.lockDuke)}</div>`;
+    // 提示預設關著，想看的人自己打開
+    const tip = (left ? '予安已經回家了，今天沒辦法告白。' : st.c >= 8 ? '她的心情：很開心，全滿了！<br>現在告白，她會答應。'
+      : `她的心情：${moodName()}，還差${st.c >= 5 ? '一點' : '很多'}才全滿。<br>現在告白，她會拒絕。`) + `<br>灰狼的心：<b class="hh">${heartRow()}</b>${knows ? ' 他想清楚了。' : ' 還沒全亮。'}`;
+    $('#tip').innerHTML = tip;
+    panel.querySelector('.tipb').onclick = (e) => {
+      const b = e.currentTarget, on = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', on); b.textContent = on ? '關提示' : '看提示'; sfx.tap();
+      $('#tip').hidden = !on;
+    };
     const want = await new Promise((r) => panel.querySelectorAll('[data-k]').forEach((x) => (x.onclick = () => r(x.dataset.k))));
-    sfx.key();
+    sfx.key(); $('#tip').hidden = true;
     const no = want === 'love' && st.c < 8, k = no ? 'self' : want, e = E[k];
     st.end = k; st.no = no;
     await lines(left ? e.left : no ? e.no : e.lines);
