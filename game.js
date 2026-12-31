@@ -290,9 +290,15 @@
   /* ── 灰狼的訊息 ── */
   async function chat(q) {
     guest(''); await say('N', q.lead, 'gone', ['down', 'rest', 'mid']);
-    $('#hud').hidden = true; phone.hidden = false; phone.innerHTML = '<header>灰狼</header>'; sfx.buzz();
-    panel.className = ''; panel.innerHTML = '<h2>灰狼傳訊息給你</h2><p class="sub">不限時，予安也看不到。你怎麼回，會影響灰狼懂不懂自己的心。</p>';
-    const bub = async (t, me) => { await sleep(me ? 100 : 650); phone.insertAdjacentHTML('beforeend', `<div class="bub${me ? ' me' : ''}">${t}</div>`); };
+    $('#hud').hidden = true; phone.hidden = false; phone.innerHTML = '<header>灰狼</header><div class="chat" data-native></div>'; sfx.buzz();
+    panel.className = ''; panel.innerHTML = '<h2>你是 Duke，要怎麼回灰狼？</h2><p class="sub">不限時，予安也看不到。你怎麼回，會影響灰狼懂不懂自己的心。</p>';
+    const box = phone.querySelector('.chat'); let last = null; // 像 LINE：灰狼在左邊，Duke（你）在右邊，換人說話才再寫一次名字
+    const bub = async (t, me) => {
+      await sleep(me ? 100 : 650);
+      const face = `<img src="img/${me ? 'duke_face_cool' : 'wolf_face'}.webp" alt="${me ? 'Duke' : '灰狼'}">`;
+      box.insertAdjacentHTML('beforeend', `<div class="msg${me ? ' me' : ''}">${face}<div>${last === !!me ? '' : `<span class="nm">${me ? 'Duke（你）' : '灰狼'}</span>`}<p class="bub">${t}</p></div>${me ? '<small>已讀</small>' : ''}</div>`);
+      last = !!me; box.scrollTop = box.scrollHeight;
+    };
     for (const t of q.msgs) await bub(t);
     panel.insertAdjacentHTML('beforeend', `<div class="opts">${q.opts.map((o, i) => `<button class="btn" data-i="${i}">${o.t}</button>`).join('')}</div>`);
     const o = await new Promise((r) => panel.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => r(q.opts[b.dataset.i]))));
@@ -469,7 +475,7 @@
 
   async function main() {
     toggles();
-    ['bookstore', 'duke_book', 'river', 'duke_fish', 'stirfry', 'end_love', 'end_self', 'end_duke', 'duke_face_touch', 'duke_face_lone'].forEach((n) => { new Image().src = `img/${n}.webp`; }); // 先載好，換關才不會閃
+    ['bookstore', 'duke_book', 'river', 'duke_fish', 'stirfry', 'end_love', 'end_self', 'end_duke', 'duke_face_touch', 'duke_face_lone', 'wolf_face'].forEach((n) => { new Image().src = `img/${n}.webp`; }); // 先載好，換關才不會閃
     idle('yuan'); idle('wolf'); setup(1);
     let no = await title(), intro = true;
     for (;;) {
